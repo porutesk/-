@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Matter.js 摩擦シミュレーション</title>
+    <script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: sans-serif; background-color: #f0f0f0; }
+        .controls {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 100;
+        }
+        .control-group { margin-bottom: 10px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input[type="range"] { width: 200px; }
+        span { display: inline-block; width: 40px; text-align: right; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <div class="control-group">
+            <label for="forceSlider">加える力: <span id="forceValue">0.00</span> N</label>
+            <input type="range" id="forceSlider" min="-0.1" max="0.1" step="0.001" value="0.00">
+        </div>
+        <div class="control-group">
+            <label for="frictionSlider">摩擦係数: <span id="frictionValue">0.20</span></label>
+            <input type="range" id="frictionSlider" min="0.01" max="1.0" step="0.01" value="0.20">
+        </div>
+        <div class="control-group">
+            <label>速度: <span id="velocityValueX">0.00</span> m/s (X)</label>
+        </div>
+        <button id="resetButton">リセット</button>
+    </div>
+
+    <script>
+        // Matter.js のモジュールをエイリアス
+        var Engine = Matter.Engine,
+            Render = Matter.Render,
+            Runner = Matter.Runner,
+            Bodies = Matter.Bodies,
+            World = Matter.World,
+            Composite = Matter.Composite,
+            Body = Matter.Body;
+
+        // エンジンを作成
+        var engine = Engine.create();
+        engine.gravity.y = 1; // 地球と同じ重力
+
+        // レンダラーを作成
+        var render = Render.create({
+            element: document.body,
+            engine: engine,
+            options: {
+                width: window.innerWidth,
+                height: window.innerHeight,
+                wireframes: false, // ワイヤーフレーム表示をオフにして、色付きで表示
+                background: '#f0f0f0'
+            }
+        });
+
+        // ワールドとボディを作成
+        var boxSize = 80;
+        var boxX = window.innerWidth / 2;
+        var boxY = window.innerHeight - 100 - boxSize / 2; // 地面の上に配置
+
+        // 地面を作成（摩擦を調整できるように、ここでは friction を 0 に設定し、箱側で摩擦を制御）
+        var ground = Bodies.rectangle(window.innerWidth / 2, window.innerHeight - 50, window.innerWidth, 100, {
+            isStatic: true,
+            friction: 0.0, // 地面自体の摩擦は0に設定。箱の摩擦で調整するため。
+            render: {
+                fillStyle: '#555'
+            }
+        });
+
+        // 箱を作成
+        var box = Bodies.rectangle(boxX, boxY, boxSize, boxSize, {
+            friction: 0.2, // 初期摩擦係数
+            frictionStatic: 0.5, // 静止摩擦係数（動き出すのに必要な摩擦）
+            density: 0.001, // 密度（質量を決定）
+            restitution: 0, // 反発係数（跳ね返りをなくす）
+            render: {
+                fillStyle: '#007bff'
+            }
+        });
+
+        // ワールドに要素を追加
+        World.add(engine.world, [ground, box]);
+
+        // ランナーを作成し、実行
+        var runner = Runner.create();
+        Runner.run(runner, engine);
+        Render.run(render);
+
+        // スライダーと表示要素の参照を取得
+        var forceSlider = document.getElementById('forceSlider');
+        var forceValueSpan = document.getElementById('forceValue');
+        var frictionSlider = document.getElementById('frictionSlider');
+        var frictionValueSpan = document.getElementById('frictionValue');
+        var velocityValueXSpan = document.getElementById('velocityValueX');
+        var resetButton = document.getElementById('resetButton');
+
+        // スライダーの初期値を設定
+        forceValueSpan.textContent = parseFloat(forceSlider.value).toFixed(2);
+        frictionValueSpan.textContent = parseFloat(frictionSlider.value).toFixed(2);
+        Body.set(box, { friction: parseFloat(frictionSlider.value) });
+        Body.set(box, { frictionStatic: parseFloat(frictionSlider.value) * 2.5 }); // 静止摩擦は動摩擦より少し大きく設定
+
+        // 加える力のスライダーイベントリスナー
+        forceSlider.addEventListener('input', function() {
+            forceValueSpan.textContent = parseFloat(this.value).toFixed(2);
+        });
+
+        // 摩擦係数スライダーイベントリスナー
+        frictionSlider.addEventListener('input', function() {
+            var friction = parseFloat(this.value);
+            frictionValueSpan.textContent = friction.toFixed(2);
+            // Matter.js のボディに摩擦係数を設定
+            Body.set(box, { friction: friction });
+            // 静止摩擦係数は動摩擦係数より大きく設定するのが一般的
+            Body.set(box, { frictionStatic: friction * 2.5 });
+        });
+
+        // リセットボタンのイベントリスナー
+        resetButton.addEventListener('click', function() {
+            Body.setPosition(box, { x: boxX, y: boxY }); // 初期位置に戻す
+            Body.setVelocity(box, { x: 0, y: 0 });      // 速度をリセット
+            Body.setAngularVelocity(box, 0);             // 回転速度をリセット
+            Body.setAngle(box, 0);                       // 角度をリセット
+            forceSlider.value = "0.00";
+            forceValueSpan.textContent = "0.00";
+        });
+
+        // 速度矢印描画関数
+        function drawVelocityArrow(context, body) {
+            var pos = body.position;
+            var vel = body.velocity;
+            var scale = 50; // 速度を矢印の長さに変換するスケール
+
+            // 速度が小さすぎたら矢印は描画しない
+            if (Math.abs(vel.x) < 0.01) {
+                return;
+            }
+
+            var arrowLength = Math.abs(vel.x) * scale;
+            var arrowHeadLength = 10; // 矢印の頭の長さ
+            var arrowHeadWidth = 7;   // 矢印の頭の幅
+
+            context.beginPath();
+            context.strokeStyle = 'red';
+            context.lineWidth = 3;
+
+            // 矢印の線
+            context.moveTo(pos.x, pos.y);
+            context.lineTo(pos.x + vel.x * scale, pos.y);
+            context.stroke();
+
+            // 矢印の頭（三角形）
+            context.fillStyle = 'red';
+            context.translate(pos.x + vel.x * scale, pos.y);
+            context.rotate(Math.atan2(0, vel.x)); // 水平方向なので0
+            context.beginPath();
+            context.moveTo(0, 0);
+            context.lineTo(-arrowHeadLength, arrowHeadWidth / 2);
+            context.lineTo(-arrowHeadLength, -arrowHeadWidth / 2);
+            context.closePath();
+            context.fill();
+            context.setTransform(1, 0, 0, 1, 0, 0); // 変換をリセット
+        }
+
+        // 毎フレームの更新処理
+        Matter.Events.on(engine, 'beforeUpdate', function() {
+            var force = parseFloat(forceSlider.value);
+            // 箱に力を加える (x方向のみ)
+            // Matter.Body.applyForce は中心から力を加えるので、正確な摩擦シミュレーションには理想的
+            // 第二引数は力のベクトル {x, y}
+            Body.applyForce(box, box.position, { x: force, y: 0 });
+
+            // 速度の表示を更新
+            velocityValueXSpan.textContent = box.velocity.x.toFixed(2);
+        });
+
+        // 描画イベントで速度矢印を描画
+        Matter.Events.on(render, 'afterRender', function() {
+            var context = render.context;
+            drawVelocityArrow(context, box);
+        });
+
+        // ウィンドウのリサイズ対応
+        window.addEventListener('resize', function () {
+            render.options.width = window.innerWidth;
+            render.options.height = window.innerHeight;
+            Render.set
+(render, "width", window.innerWidth);
+            Render.set(render, "height", window.innerHeight);
+
+            // 地面の位置とサイズも調整するなら
+            // Body.setPosition(ground, { x: window.innerWidth / 2, y: window.innerHeight - 50 });
+            // Body.scale(ground, window.innerWidth / ground.bounds.max.x, 1);
+        });
+
+    </script>
+</body>
+</html>
